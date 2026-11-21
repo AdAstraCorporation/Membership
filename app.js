@@ -364,6 +364,8 @@ function limpiar(o) {
 // Opcionales, añadidos por la Carta Estelar al cerrar una misión (en este orden, antes de t):
 //   fa=<facciones separadas por punto: aa.lc>;iv=<equipo: k,aai,cvc2>
 //   fv=<días de vuelo acumulados>;ms=<misiones completadas>;mi=<código HEX8 de la última misión aplicada>
+// Opcional, añadido al cambiar de tripulación (después de mi y antes de t):
+//   tr=<nº de traspasos>.<ID de miembro anterior AA-XXXX>.<ID de la crew anterior CR-XXXXXX>   p. ej. tr=1.AA-K7QZ.CR-ABC234
 // iv: hasta 6 objetos; cada uno es [facción de 2 letras] + letra del objeto + [cantidad 2-9].
 //   Objetos de facción (llevan facción): i insignia, u uniformes, s salvoconducto, r reliquia, t tecnología, c contrabando.
 //   Equipo sin dueño (sin facción): b botiquín, h herramientas, a arma, d traductor, n sensor, k casco.
@@ -467,17 +469,28 @@ function leerX(x) {
   st.fv = entero(kv.fv, 0, 9999999) ?? 0;
   st.ms = entero(kv.ms, 0, 99999) ?? 0;
   st.mi = /^[0-9A-F]{8}$/.test(kv.mi ?? "") ? kv.mi : null;
+  // Cambio de tripulación: nº de traspasos, ID de miembro anterior y crew anterior.
+  const tr = /^([1-9]\d{0,2})\.(AA-[A-Z2-9]{4})\.(CR-[A-Z2-9]{6})$/.exec(kv.tr ?? "");
+  st.tr = tr ? { n: +tr[1], id: tr[2], cr: tr[3] } : null;
   const t = /^([0-9A-Fa-f]{8})\.([1-9])\.(\d{1,2})$/.exec(kv.t ?? "");
   if (t) st.t = { sem: t[1].toUpperCase(), n: +t[2], total: +t[3] };
   return st;
 }
 
 // Objeto → texto x (orden y formato exactos del contrato).
+// Si no cabe en 160 caracteres, se recorta el equipo desde el final (igual que la Carta) y, si aún no cabe, las facciones.
 function escribirX(st) {
   const t = st.t ? `;t=${st.t.sem}.${st.t.n}.${st.t.total}` : "";
-  const f = (st.fa?.length ? `;fa=${st.fa.join(".")}` : "") + (st.iv?.length ? `;iv=${escribirIv(st.iv)}` : "");
-  const v = f + (st.fv ? `;fv=${st.fv}` : "") + (st.ms ? `;ms=${st.ms}` : "") + (st.mi ? `;mi=${st.mi}` : "");
-  return `R1;rol=${st.rol};ras=${st.ras};s=${STATS.map(([k]) => st.s[k]).join(",")};lv=${st.lv};xp=${st.xp};hp=${st.hp};mo=${st.mo}${v}${t}`;
+  const tr = st.tr ? `;tr=${st.tr.n}.${st.tr.id}.${st.tr.cr}` : "";
+  const armar = (fa, iv) => {
+    const f = (fa?.length ? `;fa=${fa.join(".")}` : "") + (iv?.length ? `;iv=${escribirIv(iv)}` : "");
+    const v = f + (st.fv ? `;fv=${st.fv}` : "") + (st.ms ? `;ms=${st.ms}` : "") + (st.mi ? `;mi=${st.mi}` : "") + tr;
+    return `R1;rol=${st.rol};ras=${st.ras};s=${STATS.map(([k]) => st.s[k]).join(",")};lv=${st.lv};xp=${st.xp};hp=${st.hp};mo=${st.mo}${v}${t}`;
+  };
+  let fa = st.fa ?? [], iv = st.iv ?? [], x = armar(fa, iv);
+  while (x.length > LIMITES.x && iv.length) x = armar(fa, (iv = iv.slice(0, -1)));
+  while (x.length > LIMITES.x && fa.length) x = armar((fa = fa.slice(0, -1)), iv);
+  return x;
 }
 
 // Tirada reproducible (no usa Math.random):
@@ -546,7 +559,7 @@ function fichaRol(d, st, { avance = "" } = {}) {
       ${cab}
       <div class="ficha-quien">
         <p class="ficha-nombre">${esc(d.n)}</p>
-        <p class="ficha-nivel">Nivel ${st.lv} · ${st.xp} XP${st.fv || st.ms ? ` · ${vuelo(st.fv)} de vuelo · ${st.ms} misi${st.ms === 1 ? "ón" : "ones"}` : ""}</p>
+        <p class="ficha-nivel">Nivel ${st.lv} · ${st.xp} XP${st.fv || st.ms ? ` · ${vuelo(st.fv)} de vuelo · ${st.ms} misi${st.ms === 1 ? "ón" : "ones"}` : ""}${st.tr ? ` · traspasado ${st.tr.n === 1 ? "1 vez" : `${st.tr.n} veces`}` : ""}</p>
       </div>
       <dl class="ficha-rol">
         <dt>Rol</dt><dd>${esc(ROLES[st.rol] ?? "—")}</dd>
@@ -943,12 +956,13 @@ document.addEventListener("click", async (e) => {
   if (accion === "png") preguntarFormatoPng(b);
   if (accion === "fundar" || accion === "volver-fundar") modoClave({ modo: "fundar" });
   if (accion === "unirse-qr") modoLeerQr();
+  if (accion === "traspaso") modoTraspaso();
 
 });
 
 function mostrar(id) {
-  for (const s of ["clave", "leer-qr", "crear", "ver", "error", "actualizar"]) $(s).hidden = s !== id;
-  if (id !== "leer-qr" && id !== "actualizar") detenerCamara();
+  for (const s of ["clave", "leer-qr", "crear", "ver", "error", "actualizar", "traspaso"]) $(s).hidden = s !== id;
+  if (id !== "leer-qr" && id !== "actualizar" && id !== "traspaso") detenerCamara();
   if (id !== "crear") $("vista-crear").innerHTML = "";
   window.scrollTo(0, 0);
 }
@@ -989,6 +1003,9 @@ async function modoVer(datos) {
   // Llevar al Explorador estelar: copia el enlace de esta credencial (#C…) para pegarlo allí.
   $("boton-explorador").hidden = venc;
   $("boton-explorador").onclick = () => copiarParaExplorador(base() + datos, d);
+  // Cambiar de tripulación: el personaje (con estadísticas) pasa a otra crew conservando su historia.
+  $("boton-traspaso").hidden = !d.x;
+  $("boton-traspaso").onclick = () => modoTraspaso(base() + datos);
   estado("", false, "ver-estado");
   $("ver-aviso").textContent = (esLider(d)
     ? "Es la credencial del líder de la crew, así que no vence."
@@ -1111,6 +1128,7 @@ function prepararStats(form, fijo, { origen, alCambiar }) {
     partida: "Estas estadísticas vienen de una partida del Explorador estelar y se guardan tal cual.",
     renovar: "Se conservan las estadísticas de tu credencial. Solo cambian con una partida del Explorador estelar.",
     completar: "Tu credencial no tenía estadísticas de rol. Tíralas y repártelas para renovarla.",
+    traspaso: "Cambio de tripulación: se conservan las estadísticas, el nivel, la XP, las facciones, el equipo, el tiempo de vuelo y las misiones. La ficha recuerda el traspaso.",
   }[origen];
   $("stats-aviso").hidden = !aviso;
   $("stats-aviso").textContent = aviso ?? "";
@@ -1239,23 +1257,28 @@ function prepararStats(form, fijo, { origen, alCambiar }) {
 }
 
 // ---------- Crear ----------
-async function modoCrear({ crew, logoHeredado, previo, lider = false, xFijo = null }) {
+// traspaso: { desde: d de la credencial anterior } al cambiar de tripulación.
+async function modoCrear({ crew, logoHeredado, previo, lider = false, xFijo = null, traspaso = null }) {
   const form = $("form");
   form.reset();
   credencialActual = null;
   if (previo) for (const k of ["n", "e", "p", "r"]) form[k].value = previo.d[k] ?? "";
+  // En un traspaso el cargo de la crew anterior no viaja, y nombre y especie quedan fijos:
+  // son la identidad del personaje (con ellos y la crew se calcula su ID de miembro).
+  if (traspaso) form.r.value = "";
+  form.n.readOnly = form.e.readOnly = !!traspaso;
   const emision = hoy();
-  // Al renovar se conserva la fecha en que entró a la crew por primera vez.
-  const ingreso = previo?.d.g || previo?.d.a || emision;
+  // Al renovar se conserva la fecha en que entró a la crew por primera vez; al cambiar de crew, es hoy.
+  const ingreso = traspaso ? emision : previo?.d.g || previo?.d.a || emision;
   $("crew-fija").textContent = crew.c;
   $("crew-id").textContent = ""; // el ID de la crew solo aparece en los archivos descargados
   $("fechas").textContent = lider
     ? `Emitida el ${emision}. Como eres el líder, no vence.`
-    : `${previo ? `En la crew desde el ${ingreso}. ` : ""}Emitida el ${emision}. Vence el ${venceDe(emision)}.`;
+    : `${traspaso ? `Traspasado desde la crew ${traspaso.desde.c}: en ${crew.c} desde hoy. ` : previo ? `En la crew desde el ${ingreso}. ` : ""}Emitida el ${emision}. Vence el ${venceDe(emision)}.`;
   // Estadísticas: fijas si vienen de una partida (xFijo) o de la credencial que se renueva;
   // si no, se tiran y se reparten aquí.
   const rol = prepararStats(form, leerX(xFijo ?? previo?.d.x), {
-    origen: xFijo ? "partida" : previo?.d.x ? "renovar" : previo ? "completar" : "nueva",
+    origen: traspaso ? "traspaso" : xFijo ? "partida" : previo?.d.x ? "renovar" : previo ? "completar" : "nueva",
     alCambiar: () => pintar(),
   });
   if (lider && !form.r.value) form.r.value = "Líder";
@@ -1408,7 +1431,7 @@ let camara = null;
 function detenerCamara() {
   camara?.getTracks().forEach((t) => t.stop());
   camara = null;
-  for (const v of [$("qr-video"), $("act-video")]) {
+  for (const v of [$("qr-video"), $("act-video"), $("tr-video")]) {
     if (!v) continue;
     v.srcObject = null;
     v.hidden = true;
@@ -1502,6 +1525,7 @@ function tablaComparativa(antes, nueva) {
     ["XP", (st) => st.xp],
     ["Tiempo de vuelo", (st) => vuelo(st.fv)],
     ["Misiones", (st) => st.ms],
+    ["Traspasos", (st) => st.tr?.n ?? 0],
     ["Facciones", (st) => esc(textoFa(st.fa ?? []))],
     ["Equipo", (st) => esc(textoIv(st.iv ?? []))],
     ["Salud", (st) => `${st.hp}% de ${saludMax(st)}`],
@@ -1558,16 +1582,24 @@ async function modoActualizar(texto) {
     }
     const { d } = paquete;
     const idLeido = await idDe(d);
+    // Personaje traspasado a otra crew después de la partida: también vale su ID anterior.
+    const idAntes = leerX(d.x)?.tr?.id;
+    const esSuyo = (id) => id === idLeido || (idAntes && id === idAntes);
     if (mision) {
-      const p = act.todos.find((q) => q.id === idLeido);
+      const p = act.todos.find((q) => esSuyo(q.id));
       if (!p) return estado(`${d.n} no aparece en esta misión. Los personajes de la misión son: ${act.todos.map((q) => q.n).join(", ")}.`, true, "act-estado");
       Object.assign(act, p);
       $("act-quien").textContent = [p.n, p.e].filter(Boolean).join(" · ");
       if (p.res) $("act-resumen").textContent += " " + p.res;
-    } else if (idLeido !== act.id)
+    } else if (!esSuyo(act.id))
       return estado(`Esa credencial no es la de ${act.n || "este personaje"}: el ID no coincide. Usa la credencial actual del personaje de la partida.`, true, "act-estado");
     const previo = leerX(d.x);
     if (mision && previo?.mi === mision.id) return estado("Esta misión ya está aplicada en esa credencial.", true, "act-estado");
+    // El traspaso de la credencial se conserva aunque la partida no lo traiga (o traiga uno más antiguo).
+    if (previo?.tr && (!act.st.tr || act.st.tr.n < previo.tr.n)) {
+      act.st = { ...act.st, tr: previo.tr };
+      act.x = escribirX(act.st);
+    }
     if (!d.h) return estado("Esa credencial no tiene crew con contraseña, así que no se puede renovar.", true, "act-estado");
     detenerCamara();
     lista = { d, logo: fuenteDe(paquete.logo), foto: fuenteDe(paquete.foto) };
@@ -1594,6 +1626,166 @@ async function modoActualizar(texto) {
   $("act-usar-enlace").onclick = () => alLeer($("act-enlace").value);
   $("act-continuar").onclick = () => lista && modoClave({ modo: "actualizar", ...lista, xNuevo: act.x });
   mostrar("actualizar");
+}
+
+// ---------- Cambiar de tripulación ----------
+// Un personaje pasa de una crew a otra conservando su historia.
+//   1) Se escanea, sube o pega la credencial actual del personaje (tiene que tener estadísticas).
+//   2) Se escanea, sube o pega el QR de un miembro de la crew de destino (vigente y de otra crew).
+//   3) Se escriben dos contraseñas: la de la crew de origen («carta de baja», que impide que alguien
+//      que solo tiene una foto de tu QR clone a tu personaje en otra crew) y la de la crew de destino.
+//      Si la credencial antigua no tiene contraseña de crew, la carta de baja no se pide.
+// La credencial nueva conserva nombre, especie, pronombres, foto (enlace) y todo el campo x; la fecha
+// de ingreso es la del cambio, el cargo se vacía y la marca de líder no viaja. El ID de miembro cambia
+// (depende de la crew), así que x guarda tr=<nº de traspasos>.<ID anterior>.<crew anterior>.
+async function modoTraspaso(textoInicial) {
+  history.replaceState(null, "", location.pathname + location.search);
+  document.title = "Cambiar de tripulación · Corporación Ad Astra";
+  let origen = null; // { d, foto, logo, st, id }
+  let destino = null; // { d, foto, logo }
+  let nuevo = null; // { d, st, x }
+  const pasos = ["tr-p1", "tr-p2", "tr-p3"];
+  const marcar = (n) =>
+    pasos.forEach((id, i) => {
+      $(id).classList.toggle("hecho", i < n);
+      $(id).classList.toggle("activo", i === n);
+    });
+  const form = $("tr-claves");
+  form.reset();
+  form.hidden = true;
+  $("tr-lector").hidden = false;
+  $("tr-tabla").innerHTML = "";
+  $("tr-fichas").innerHTML = "";
+  $("tr-enlace").value = "";
+  $("tr-archivo").value = "";
+  estado("", false, "tr-estado");
+  estado("", false, "tr-claves-estado");
+  marcar(0);
+  $("tr-titulo").textContent = "Paso 1 de 3 · Tu credencial actual";
+  $("tr-ayuda").textContent =
+    "Escanea o sube el QR de la credencial actual del personaje que se cambia de crew (el PNG del reverso o una captura), o pega su enlace. Se conserva toda su historia: estadísticas, nivel, XP, facciones, equipo, tiempo de vuelo y misiones.";
+
+  const figura = (titulo, d, st) => `<figure><figcaption>${esc(titulo)}</figcaption>${fichaRol(d, st)}</figure>`;
+
+  function paso2() {
+    marcar(1);
+    $("tr-titulo").textContent = "Paso 2 de 3 · La crew de destino";
+    $("tr-ayuda").textContent = `Ahora escanea o sube el QR de la credencial de alguien de la crew a la que se pasa ${origen.d.n}, o pega su enlace. Tiene que estar vigente.`;
+    $("tr-enlace").value = "";
+    $("tr-fichas").innerHTML = figura(`Antes · crew ${origen.d.c}`, origen.d, origen.st);
+  }
+
+  function paso3() {
+    marcar(2);
+    const o = origen.d, de = destino.d;
+    const st = { ...origen.st, tr: { n: Math.min(999, (origen.st.tr?.n ?? 0) + 1), id: origen.id, cr: o.i } };
+    const x = escribirX(st);
+    const stX = leerX(x); // lo que de verdad cabe en los 160 caracteres
+    const libre = de.l === "1";
+    const d = limpiar({
+      n: o.n, e: o.e, p: o.p ?? "", r: "", x,
+      c: de.c, i: de.i, k: de.k, s: de.s, ...(libre ? { l: "1" } : {}), ...(libre && o.y ? { y: o.y } : {}), h: de.h,
+      a: hoy(), g: hoy(),
+    });
+    nuevo = { d, st: stX, x };
+    $("tr-titulo").textContent = "Paso 3 de 3 · Carta de baja y contraseña";
+    $("tr-ayuda").textContent = `${o.n} deja la crew ${o.c} y entra en ${de.c}. Revisa el antes y el después y escribe las contraseñas.`;
+    $("tr-lector").hidden = true;
+    const filas = [
+      ["Crew", esc(o.c), esc(de.c)],
+      ["Ingreso", esc(o.g || o.a || "—"), esc(d.g)],
+      ["Cargo", esc(o.r || "Tripulante"), "Tripulante (lo eliges al emitir)"],
+      ...(esLider(o) ? [["Líder", "Sí (fundador)", "No: la marca de líder no viaja"]] : []),
+      ["Vence", esc(textoVence(o) || "—"), esc(textoVence(d))],
+    ];
+    const recorte = (origen.st.iv?.length ?? 0) - (stX.iv?.length ?? 0);
+    $("tr-tabla").innerHTML = `<table class="comparar"><thead><tr><th></th><th>Antes</th><th>Después</th></tr></thead><tbody>${filas
+      .map(([n, a, b]) => `<tr class="${a !== b ? "cambia" : ""}"><th>${n}</th><td>${a}</td><td>${b}</td></tr>`)
+      .join("")}</tbody></table>${tablaComparativa(origen.st, stX)}${
+      recorte > 0 ? `<p class="aviso">No cabe todo en la credencial: se quedan fuera ${recorte} objeto${recorte === 1 ? "" : "s"} del final del equipo.</p>` : ""}`;
+    $("tr-fichas").innerHTML = figura(`Antes · crew ${o.c}`, o, origen.st) + figura(`Después · crew ${de.c}`, d, stX);
+    $("tr-campo-origen").hidden = !o.h;
+    $("tr-crew-origen").textContent = o.c;
+    $("tr-crew-destino").textContent = de.c;
+    form.hidden = false;
+    (o.h ? form.origen : form.destino).focus();
+  }
+
+  async function leer(textoQr) {
+    const m = extraerC(textoQr);
+    if (!m) return estado("Eso no es una credencial de Ad Astra.", true, "tr-estado");
+    let paquete;
+    try {
+      paquete = await desempaquetar(m[1]);
+    } catch {
+      return estado("Leí la credencial, pero viene incompleta o dañada.", true, "tr-estado");
+    }
+    const { d } = paquete;
+    const leido = { d, foto: fuenteDe(paquete.foto), logo: fuenteDe(paquete.logo) };
+    if (!origen) {
+      const st = leerX(d.x);
+      if (!st)
+        return estado(`${d.n} todavía no tiene estadísticas de rol. Renueva primero su credencial en su crew para completarlas y vuelve aquí.`, true, "tr-estado");
+      origen = { ...leido, st, id: await idDe(d) };
+      detenerCamara();
+      paso2();
+      return estado(`Credencial de ${d.n} (crew ${d.c}) lista.`, false, "tr-estado");
+    }
+    if (!d.h) return estado("Esa credencial no sirve para invitar: su crew no tiene contraseña.", true, "tr-estado");
+    if (vencida(d)) return estado(`Esa credencial venció el ${venceDe(d.a)}, así que no sirve para invitar. Pide el QR de otro miembro.`, true, "tr-estado");
+    if (d.i === origen.d.i)
+      return estado(`${d.n} es de la misma crew (${d.c}). Para cambiar de tripulación hace falta el QR de alguien de otra crew.`, true, "tr-estado");
+    destino = leido;
+    detenerCamara();
+    paso3();
+    estado(`Crew de destino: ${d.c}.`, false, "tr-estado");
+  }
+
+  $("tr-camara").onclick = () => usarCamara("tr-video", "tr-estado", leer);
+  $("tr-archivo").onchange = async () => {
+    const f = $("tr-archivo").files[0];
+    if (!f) return;
+    detenerCamara();
+    estado("Leyendo el QR…", false, "tr-estado");
+    try {
+      const bmp = await createImageBitmap(f);
+      const t = await leerQr(bmp, bmp.width, bmp.height);
+      bmp.close();
+      $("tr-archivo").value = "";
+      if (!t) return estado("No encontré un QR en esa imagen. Prueba con una más nítida o más cerca.", true, "tr-estado");
+      await leer(t);
+    } catch {
+      estado("No pude abrir esa imagen.", true, "tr-estado");
+    }
+  };
+  $("tr-usar-enlace").onclick = () => leer($("tr-enlace").value);
+
+  let intentos = 0;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!origen || !destino || !nuevo) return;
+    const boton = form.querySelector("button[type=submit]");
+    boton.disabled = true;
+    estado("Comprobando…", false, "tr-claves-estado");
+    const okOrigen = !origen.d.h || (await hashClave(form.origen.value, origen.d)) === origen.d.h;
+    const okDestino = okOrigen && (await hashClave(form.destino.value, destino.d)) === destino.d.h;
+    if (!okDestino) await new Promise((r) => setTimeout(r, Math.min(++intentos, 5) * 600));
+    boton.disabled = false;
+    if (!okOrigen) return estado(`Esa no es la contraseña de la crew ${origen.d.c} (carta de baja).`, true, "tr-claves-estado");
+    if (!okDestino) return estado(`Esa no es la contraseña de la crew ${destino.d.c}.`, true, "tr-claves-estado");
+    const de = destino.d;
+    modoCrear({
+      crew: { c: de.c, i: de.i, k: de.k, s: de.s, ...(de.l ? { l: de.l } : {}), h: de.h },
+      logoHeredado: destino.logo,
+      previo: { d: origen.d, foto: origen.foto },
+      lider: false,
+      xFijo: nuevo.x,
+      traspaso: { desde: origen.d },
+    });
+  };
+
+  mostrar("traspaso");
+  if (textoInicial) await leer(textoInicial);
 }
 
 // ---------- Webapp: instalar y actualizar ----------

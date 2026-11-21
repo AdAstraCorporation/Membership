@@ -38,6 +38,23 @@ vista muestra el frente y la ficha de rol; las descargas incluyen además el rev
 - **Renovar.** Se escanea la credencial vieja, se pulsa *Renovar* y se escribe la contraseña de
   la crew. Sale una credencial nueva, válida por un año, con los mismos datos y la misma fecha de
   **ingreso** (la primera vez que entró a la crew). Solo cambian la emisión y el vencimiento.
+- **Cambiar de tripulación.** Un personaje pasa de una crew a otra conservando su historia. Se
+  entra desde *Cambiar de tripulación* (en la portada o en la vista de una credencial escaneada):
+  1. Se escanea, sube o pega la credencial actual del personaje (tiene que tener estadísticas; si
+     no, primero se renueva en su crew). Puede estar vencida.
+  2. Se escanea, sube o pega el QR de un miembro de la crew de destino (vigente y de otra crew).
+  3. Se ve el antes y el después (ficha y tabla) y se escriben **dos contraseñas**: la de la crew de
+     origen (*carta de baja*) y la de la crew de destino. La carta de baja impide que alguien que
+     solo tiene una foto de tu QR clone a tu personaje en otra crew. Si la credencial antigua no
+     tiene contraseña de crew, no se pide.
+
+  La credencial nueva conserva nombre, especie, pronombres, foto (enlace) y todo el campo `x`
+  (estadísticas, nivel, XP, facciones, equipo, tiempo de vuelo, misiones). Nombre y especie quedan
+  fijos. La **fecha de ingreso** pasa a ser la del cambio, el cargo se vacía (se elige al emitir),
+  el estilo y el logo son los de la crew de destino y la marca de líder no viaja. El **ID de
+  miembro cambia** (depende de la crew), así que `x` guarda `tr=<nº de traspasos>.<ID anterior>.<crew
+  anterior>`; con eso la Carta Estelar reconoce al mismo tripulante y un enlace de partida (`#X`)
+  emitido con el ID anterior se puede aplicar a la credencial nueva.
 - **Estadísticas de rol.** Cada credencial lleva una ficha de tripulante para el
   [Explorador estelar](#contrato-con-el-explorador-estelar):
   - Seis estadísticas con base 3 (mín. 1, máx. 10 al crear): Pilotaje, Ingeniería, Ciencia,
@@ -145,6 +162,10 @@ R1;rol=cie;ras=Curioso;s=3,4,9,5,3,4;lv=1;xp=0;hp=100;mo=75;t=8F3A1C2B.1.21
   leer se aceptan 1-12 (las mejoras de partida pueden pasar de 10).
 - `hp` es la salud actual en porcentaje (0-100); `mo`, la moral actual (0-100).
 - `t`: semilla (8 dígitos hexadecimales), número de tirada (1-3) y total (13-28).
+- Opcionales, en este orden entre `mo` y `t`: `fa`, `iv`, `fv`, `ms`, `mi` (ver *Fin de misión*) y
+  `tr=<nº de traspasos>.<ID de miembro anterior>.<ID de crew anterior>` (p. ej. `tr=1.AA-K7QZ.CR-ABC234`),
+  que se añade al cambiar de tripulación.
+- Si `x` no cabe en 160 caracteres se recorta el equipo (`iv`) desde el final y, si aún no cabe, las facciones.
 - Un `x` inválido se descarta: la credencial se lee sin estadísticas.
 
 **Tirada reproducible.** `semilla` = FNV-1a de 32 bits sobre los bytes UTF-8 del nombre

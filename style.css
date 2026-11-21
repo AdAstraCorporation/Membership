@@ -378,3 +378,11 @@ fieldset { min-width: 0; }
 @media (max-width: 560px) { .marca { font-size: 1rem; } .cabecera-acciones { gap: .35rem; } .boton.chico { padding: .4rem .65rem; font-size: .82rem; } }
 @media (display-mode: standalone) { .cabecera { padding-top: max(1rem, env(safe-area-inset-top)); } }
 @media print { .cabecera-acciones { display: none !important; } }
+
+/* Cambiar de tripulación */
+.tr-pasos { margin: .2rem 0 .8rem; padding-left: 1.3rem; color: var(--tenue); font-size: .9rem; }
+.tr-pasos li.hecho { color: inherit; text-decoration: line-through; text-decoration-color: var(--acento); }
+.tr-pasos li.activo { color: var(--acento); font-weight: 700; }
+.tr-fichas { display: flex; flex-wrap: wrap; gap: 1.2rem; justify-content: center; margin-top: 1.2rem; width: 100%; }
+.tr-fichas figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .4rem; }
+.tr-fichas figcaption { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--tenue); }

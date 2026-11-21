@@ -39,6 +39,8 @@
       <div id="nota-unirse" class="nota-unirse" hidden>
         <p class="ayuda">¿Tu crew ya existe? Escanea o sube el QR de la credencial de alguien de ella.</p>
         <button type="button" class="boton secundario" data-accion="unirse-qr">Unirme a una crew</button>
+        <p class="ayuda">¿Tu personaje se pasa a otra crew? Conserva su historia, estadísticas y equipo.</p>
+        <button type="button" class="boton secundario" data-accion="traspaso">Cambiar de tripulación</button>
       </div>
       <div id="clave-fundar" class="grupo-campos" hidden>
         <label>Nombre de la crew <input name="crew" maxlength="30"></label>
@@ -188,6 +190,7 @@
       <button id="boton-unirse" class="boton" hidden>Unirme a esta tripulación</button>
       <button id="boton-renovar" class="boton secundario" hidden>Renovar</button>
       <button id="boton-explorador" class="boton secundario" hidden>Llevar al Explorador</button>
+      <button id="boton-traspaso" class="boton secundario" hidden>Cambiar de tripulación</button>
     </div>
     <p id="ver-aviso" class="aviso"></p>
     <p id="ver-estado" class="estado aviso-ancho" role="status"></p>
@@ -217,6 +220,44 @@
       <button type="button" id="act-continuar" class="boton" hidden>Continuar con la contraseña</button>
       <a class="boton secundario" href="./">Cancelar</a>
     </div>
+  </main>
+
+  <!-- Cambiar de tripulación: el personaje pasa a otra crew conservando su historia -->
+  <main id="traspaso" class="ver" hidden>
+    <div class="tarjeta-unirse tarjeta-ancha">
+      <p class="eyebrow">Cambiar de tripulación</p>
+      <h2 id="tr-titulo">Paso 1 de 3 · Tu credencial actual</h2>
+      <p id="tr-ayuda" class="ayuda"></p>
+      <ol class="tr-pasos">
+        <li id="tr-p1">Credencial actual del personaje</li>
+        <li id="tr-p2">QR de un miembro de la crew de destino</li>
+        <li id="tr-p3">Contraseñas: carta de baja y crew de destino</li>
+      </ol>
+      <div id="tr-lector">
+        <div class="opciones-qr">
+          <button type="button" id="tr-camara" class="boton secundario">Usar la cámara</button>
+          <label class="boton secundario">Subir imagen del QR
+            <input id="tr-archivo" type="file" accept="image/*" hidden></label>
+        </div>
+        <div class="fila-enlace">
+          <input id="tr-enlace" type="text" placeholder="o pega el enlace de la credencial (…#C…)" aria-label="Enlace de la credencial" autocomplete="off">
+          <button type="button" id="tr-usar-enlace" class="boton secundario">Usar</button>
+        </div>
+        <video id="tr-video" class="qr-video" playsinline muted hidden></video>
+      </div>
+      <p id="tr-estado" class="estado" role="status"></p>
+      <div id="tr-tabla"></div>
+      <form id="tr-claves" class="grupo-campos" autocomplete="off" novalidate hidden>
+        <label id="tr-campo-origen">Carta de baja · contraseña de la crew <strong id="tr-crew-origen"></strong>
+          <input name="origen" type="password" autocomplete="off"></label>
+        <label>Contraseña de la crew de destino <strong id="tr-crew-destino"></strong>
+          <input name="destino" type="password" autocomplete="off"></label>
+        <button class="boton" type="submit">Comprobar y emitir la credencial nueva</button>
+        <p id="tr-claves-estado" class="estado" role="status"></p>
+      </form>
+      <a class="boton secundario" href="./">Cancelar</a>
+    </div>
+    <div id="tr-fichas" class="tr-fichas"></div>
   </main>
 
   <main id="error" class="ver" hidden>
