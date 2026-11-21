@@ -59,7 +59,8 @@ vista muestra el frente y la ficha de rol; las descargas incluyen además el rev
   [Explorador estelar](#contrato-con-el-explorador-estelar):
   - Seis estadísticas con base 3 (mín. 1, máx. 10 al crear): Pilotaje, Ingeniería, Ciencia,
     Medicina, Seguridad y Diplomacia.
-  - **Reserva por tirada:** *Tirar* lanza 10 + 3d6 con una animación. Se puede repetir 2 veces
+  - **Reserva por tirada:** *Tirar* lanza 4 + 1d6 (de 5 a 10 puntos) con una animación. Antes era 10 + 3d6 (13-28):
+    las fichas creadas así siguen siendo válidas y se reconocen por su total. Se puede repetir 2 veces
     (3 tiradas en total) y la última queda fija; repetir reinicia el reparto. La tirada es
     reproducible: sale de una semilla calculada con el nombre (no usa `Math.random`).
   - **Reparto libre** con +/−: se ven los puntos restantes, no se pasa del máximo ni se gasta más
@@ -161,7 +162,7 @@ R1;rol=cie;ras=Curioso;s=3,4,9,5,3,4;lv=1;xp=0;hp=100;mo=75;t=8F3A1C2B.1.21
 - `s`: valores repartidos **sin** el bonus del rasgo, en el orden pil, ing, cie, med, seg, soc. Al
   leer se aceptan 1-12 (las mejoras de partida pueden pasar de 10).
 - `hp` es la salud actual en porcentaje (0-100); `mo`, la moral actual (0-100).
-- `t`: semilla (8 dígitos hexadecimales), número de tirada (1-3) y total (13-28).
+- `t`: semilla (8 dígitos hexadecimales), número de tirada (1-3) y total (5-10; las credenciales antiguas, 13-28).
 - Opcionales, en este orden entre `mo` y `t`: `fa`, `iv`, `fv`, `ms`, `mi` (ver *Fin de misión*) y
   `tr=<nº de traspasos>.<ID de miembro anterior>.<ID de crew anterior>` (p. ej. `tr=1.AA-K7QZ.CR-ABC234`),
   que se añade al cambiar de tripulación.
@@ -171,8 +172,8 @@ R1;rol=cie;ras=Curioso;s=3,4,9,5,3,4;lv=1;xp=0;hp=100;mo=75;t=8F3A1C2B.1.21
 **Tirada reproducible.** `semilla` = FNV-1a de 32 bits sobre los bytes UTF-8 del nombre
 normalizado (`NFC`, sin espacios al inicio o final, espacios internos colapsados, minúsculas).
 Para la tirada `n`, el PRNG es mulberry32 con estado inicial `(semilla XOR (n × 0x9E3779B1)) >>> 0`
-(multiplicación de 32 bits, `Math.imul`); cada dado es `1 + floor(azar() × 6)`, tres dados, y
-`total = 10 + suma`. Con `semilla` y `n` cualquiera puede recalcular los dados y comprobar el total.
+(multiplicación de 32 bits, `Math.imul`); cada dado es `1 + floor(azar() × 6)`; se tira un solo dado y
+`total = 4 + dado` (las antiguas: tres dados y `total = 10 + suma`). Con `semilla` y `n` cualquiera puede recalcular los dados y comprobar el total.
 
 ### B) Actualización desde una partida: `#X…`
 

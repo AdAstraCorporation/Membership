@@ -495,7 +495,8 @@ function escribirX(st) {
 
 // Tirada reproducible (no usa Math.random):
 //   semilla = FNV-1a de 32 bits del nombre normalizado (NFC, sin espacios de sobra, minúsculas), en UTF-8
-//   PRNG mulberry32 con semilla (semilla XOR nºtirada × 0x9E3779B1); 3 dados de 6 caras; total = 10 + suma
+//   PRNG mulberry32 con semilla (semilla XOR nºtirada × 0x9E3779B1); 1 dado de 6 caras; total = 4 + dado
+//   (las credenciales antiguas usaban 3 dados y total = 10 + suma; se reconocen por el total, 13-28)
 const normalizarNombre = (n) => String(n ?? "").normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 function semillaDe(nombre) {
   let h = 0x811c9dc5;
@@ -511,16 +512,22 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function tirada(sem, n) {
+// Reserva actual: 4 + 1d6 (5-10 puntos). Antes era 10 + 3d6 (13-28): esas tiradas se siguen reconociendo.
+const BASE_RESERVA = 4, BASE_ANTIGUA = 10;
+function tirada(sem, n, antigua = false) {
   const azar = mulberry32((parseInt(sem, 16) ^ Math.imul(n, 0x9e3779b1)) >>> 0);
-  const dados = [0, 0, 0].map(() => 1 + Math.floor(azar() * 6));
-  return { sem, n, dados, total: 10 + dados.reduce((a, b) => a + b, 0) };
+  const dados = (antigua ? [0, 0, 0] : [0]).map(() => 1 + Math.floor(azar() * 6));
+  return { sem, n, dados, total: (antigua ? BASE_ANTIGUA : BASE_RESERVA) + dados.reduce((a, b) => a + b, 0) };
 }
+const baseDe = (dados) => (dados.length === 3 ? BASE_ANTIGUA : BASE_RESERVA);
 // Dados de una tirada guardada, si cuadran con su total.
 const dadosDe = (t) => {
   if (!t) return null;
-  const r = tirada(t.sem, t.n);
-  return r.total === t.total ? r.dados : null;
+  for (const antigua of [false, true]) {
+    const r = tirada(t.sem, t.n, antigua);
+    if (r.total === t.total) return r.dados;
+  }
+  return null;
 };
 const CARA_DADO = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
@@ -552,7 +559,7 @@ function fichaRol(d, st, { avance = "" } = {}) {
   }).join("");
   const dados = dadosDe(st.t);
   const tiradaTxt = st.t
-    ? `${dados ? `<span class="dados" aria-hidden="true">${dados.map((x) => CARA_DADO[x]).join("")}</span> 10 + ${dados.join(" + ")} = ` : "Reserva "}<strong>${st.t.total}</strong> · tirada ${st.t.n} de ${MAX_TIRADAS}`
+    ? `${dados ? `<span class="dados" aria-hidden="true">${dados.map((x) => CARA_DADO[x]).join("")}</span> ${baseDe(dados)} + ${dados.join(" + ")} = ` : "Reserva "}<strong>${st.t.total}</strong> · tirada ${st.t.n} de ${MAX_TIRADAS}`
     : "Sin tirada registrada";
   const rasgo = RASGOS[st.ras];
   return `<article class="credencial cred-ficha estilo-${estiloDe(d)}" style="--crew:${color}" aria-label="Ficha de rol" data-sufijo="-ficha">
@@ -1171,7 +1178,7 @@ function prepararStats(form, fijo, { origen, alCambiar }) {
         <dt>Rasgo</dt><dd>${esc(fijo.ras)} · ${esc(RASGOS[fijo.ras].desc)}</dd>
         ${STATS.map(([k, nombre]) => `<dt>${nombre}</dt><dd>${fijo.s[k]}${bonusDe(fijo, k) ? ` <em class="bonus">+${bonusDe(fijo, k)}</em>` : ""}</dd>`).join("")}
         <dt>Nivel</dt><dd>${fijo.lv} · ${fijo.xp} XP</dd>
-        <dt>Tirada</dt><dd>${fijo.t ? `${dados ? `10 + ${dados.join(" + ")} = ` : ""}${fijo.t.total}` : "—"}</dd>
+        <dt>Tirada</dt><dd>${fijo.t ? `${dados ? `${baseDe(dados)} + ${dados.join(" + ")} = ` : ""}${fijo.t.total}` : "—"}</dd>
       </dl>`;
     } else {
       const t = ultima();
@@ -1181,10 +1188,10 @@ function prepararStats(form, fijo, { origen, alCambiar }) {
         ? t.n >= MAX_TIRADAS
           ? `Tirada ${t.n} de ${MAX_TIRADAS}: queda fija.`
           : `Tirada ${t.n} de ${MAX_TIRADAS}. Puedes repetir ${MAX_TIRADAS - t.n === 1 ? "1 vez más" : `${MAX_TIRADAS - t.n} veces más`} (se reinicia el reparto).`
-        : "10 + 3d6. Puedes repetir la tirada hasta 2 veces; la última queda.";
+        : "4 + 1d6 (de 5 a 10 puntos). Puedes repetir la tirada hasta 2 veces; la última queda.";
       $("boton-tirar").textContent = !t ? "Tirar" : t.n >= MAX_TIRADAS ? "Tirada fija" : "Repetir tirada";
       $("boton-tirar").disabled = animando || (t?.n ?? 0) >= MAX_TIRADAS;
-      if (!animando) pintarDados(t ? t.dados : [0, 0, 0]);
+      if (!animando) pintarDados(t ? t.dados : [0]);
       $("reparto").innerHTML = STATS.map(([k, nombre]) => {
         const b = bonusDe(st, k);
         return `<div class="reparto-fila">
@@ -1228,7 +1235,7 @@ function prepararStats(form, fijo, { origen, alCambiar }) {
     caja.classList.add("rodando");
     if (!reducirMovimiento()) {
       for (let cuadro = 0; cuadro < 9; cuadro++) {
-        pintarDados([0, 1, 2].map((i) => ((cuadro * 5 + i * 2 + t.n) % 6) + 1));
+        pintarDados([((cuadro * 5 + t.n) % 6) + 1]);
         await new Promise((r) => setTimeout(r, 70));
       }
     }
